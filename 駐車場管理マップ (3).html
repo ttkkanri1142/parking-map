@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>月極駐車場 管理マップ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --accent: #4f8ef7;
+    --accent2: #f7a24f;
+    --text: #e8eaf0;
+    --text-muted: #8890a8;
+    --border: #2e3350;
+    --pin-bg: #4f8ef7;
+    --pin-text: #fff;
+    --empty: #4caf82;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+    z-index: 1000;
+  }
+
+  header h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.6rem;
+    letter-spacing: 2px;
+    color: var(--accent);
+  }
+
+  .stats {
+    display: flex;
+    gap: 16px;
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .stat strong {
+    color: var(--text);
+    font-size: 1rem;
+  }
+
+
+
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* サイドバー */
+  .sidebar {
+    width: 300px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sidebar-header input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: var(--text);
+    font-size: 0.82rem;
+  }
+
+  .sidebar-header input::placeholder { color: var(--text-muted); }
+
+  .lot-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .lot-list::-webkit-scrollbar { width: 4px; }
+  .lot-list::-webkit-scrollbar-track { background: transparent; }
+  .lot-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .lot-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .lot-item:hover { background: var(--surface2); border-color: var(--border); }
+  .lot-item.active { background: rgba(79,142,247,0.15); border-color: var(--accent); }
+
+  .lot-badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    min-width: 42px;
+    text-align: center;
+  }
+
+  .lot-info { flex: 1; min-width: 0; }
+  .lot-name { font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lot-sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+
+  /* 地図 */
+  #map {
+    flex: 1;
+    z-index: 1;
+  }
+
+  /* カスタムピン */
+  .custom-pin {
+    background: var(--pin-bg);
+    color: var(--pin-text);
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    border: 2px solid rgba(255,255,255,0.3);
+    position: relative;
+    cursor: pointer;
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .custom-pin::after {
+    content: '';
+    position: absolute;
+    bottom: -7px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: var(--pin-bg);
+  }
+
+  /* ポップアップ */
+  .leaflet-popup-content-wrapper {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6) !important;
+    color: var(--text) !important;
+    padding: 0 !important;
+  }
+
+  .leaflet-popup-content {
+    margin: 0 !important;
+    width: 280px !important;
+  }
+
+  .leaflet-popup-tip { background: var(--surface) !important; }
+  .leaflet-popup-close-button { color: var(--text-muted) !important; font-size: 1.2rem !important; top: 10px !important; right: 10px !important; }
+
+  .popup-inner { padding: 16px; }
+
+  .popup-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .popup-badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+
+  .popup-title { font-size: 1rem; font-weight: 700; }
+
+  .popup-row {
+    display: flex;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    align-items: flex-start;
+  }
+
+  .popup-row strong { color: var(--text); min-width: 52px; }
+
+  .popup-img {
+    width: 100%;
+    height: 140px;
+    object-fit: cover;
+    border-radius: 8px;
+    margin: 10px 0 0;
+    background: var(--surface2);
+    display: block;
+  }
+
+  .popup-links {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .popup-link {
+    flex: 1;
+    text-align: center;
+    padding: 6px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: none;
+  }
+
+  .popup-link.photo { background: var(--accent); color: #fff; }
+  .popup-link.plan { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .popup-link:hover { opacity: 0.85; }
+
+  /* ローディング */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    gap: 16px;
+  }
+
+  .loading-overlay.hidden { display: none; }
+
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div style="color:var(--text-muted);font-size:0.85rem">データを読み込み中...</div>
+</div>
+
+<header>
+  <h1>🅿 PARKING MAP</h1>
+  <div class="stats">
+    <div class="stat">管理物件 <strong id="statLots">-</strong> 箇所</div>
+    <div class="stat">総台数 <strong id="statCars">-</strong> 台</div>
+  </div>
+</header>
+
+
+
+<div class="main">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <input type="text" id="searchInput" placeholder="🔍 駐車場名・番号で検索" oninput="filterList()">
+    </div>
+    <div class="lot-list" id="lotList">
+      <div class="empty-state">
+        上のバナーにスプレッドシートのURLを入力すると<br>駐車場一覧が表示されます
+      </div>
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ============================================================
+// 地図初期化
+// ============================================================
+const map = L.map('map', {
+  center: [34.83, 137.2], // 三河エリア中心
+  zoom: 11,
+  zoomControl: true
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  maxZoom: 19
+}).addTo(map);
+
+// ============================================================
+// データ管理
+// ============================================================
+let allLots = [];
+let markers = [];
+let activeItem = null;
+
+// ============================================================
+// Geocoding（住所→座標）
+// ============================================================
+async function geocode(address) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1&accept-language=ja`;
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'ParkingMapApp/1.0' } });
+    const data = await res.json();
+    if (data.length > 0) return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+  } catch(e) {}
+  return null;
+}
+
+// ============================================================
+// GAS URL（固定）
+// ============================================================
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzgAprw-9k5pf4uFmosduWeAQvVbdeBtbgUTRRXJdPm5TJC2kPp6V78bDI362EAEat4tg/exec';
+
+async function fetchAndRender() {
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  try {
+    const res = await fetch(GAS_URL);
+    if (!res.ok) throw new Error('読み込み失敗 (status: ' + res.status + ')');
+    const data = await res.json();
+    await renderAll(data);
+  } catch(e) {
+    alert('データの読み込みに失敗しました。\n\nエラー: ' + e.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+  }
+}
+
+// ============================================================
+// CSV パース
+// ============================================================
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+  const lots = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCSVLine(lines[i]);
+    if (cols.length < 2) continue;
+    const lot = {};
+    headers.forEach((h, idx) => { lot[h] = (cols[idx] || '').trim().replace(/"/g, ''); });
+    if (lot['物件番号'] || lot['駐車場名']) lots.push(lot);
+  }
+  return lots;
+}
+
+function splitCSVLine(line) {
+  const result = [];
+  let cur = '', inQ = false;
+  for (let c of line) {
+    if (c === '"') { inQ = !inQ; }
+    else if (c === ',' && !inQ) { result.push(cur); cur = ''; }
+    else { cur += c; }
+  }
+  result.push(cur);
+  return result;
+}
+
+// ============================================================
+// 全データ描画（GASからのJSONを直接受け取る）
+// ============================================================
+async function renderAll(lots) {
+  // マーカークリア
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+  allLots = [];
+
+  document.getElementById('lotList').innerHTML = '<div class="empty-state">📍 座標を取得中...<br>しばらくお待ちください</div>';
+
+  let totalCars = 0;
+
+  for (let i = 0; i < lots.length; i++) {
+    const lot = lots[i];
+    const address = lot['住所'] || '';
+    if (!address) continue;
+
+    // 座標取得（Nominatimのレート制限対応で少し待つ）
+    if (i > 0) await sleep(1100);
+    const coord = await geocode(address);
+    if (!coord) continue;
+
+    lot._lat = coord.lat;
+    lot._lng = coord.lng;
+    lot._index = allLots.length;
+    allLots.push(lot);
+
+    totalCars += parseInt(lot['総台数'] || 0);
+
+    // カスタムラベルピン
+    const label = lot['物件番号'] || lot['駐車場名'] || '?';
+    const pinIcon = L.divIcon({
+      className: '',
+      html: `<div class="custom-pin" style="background:#4f8ef7">${escHtml(label)}</div>`,
+      iconAnchor: [0, 28],
+      popupAnchor: [0, -30]
+    });
+
+    const marker = L.marker([coord.lat, coord.lng], { icon: pinIcon })
+      .addTo(map)
+      .bindPopup(buildPopup(lot), { maxWidth: 300 });
+
+    marker.on('click', () => highlightListItem(lot._index));
+    markers.push(marker);
+    lot._marker = marker;
+
+    updateList();
+  }
+
+  document.getElementById('statLots').textContent = allLots.length;
+  document.getElementById('statCars').textContent = totalCars;
+
+  if (allLots.length > 0) {
+    const group = L.featureGroup(markers);
+    map.fitBounds(group.getBounds().pad(0.1));
+  }
+
+  updateList();
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ============================================================
+// ポップアップ HTML
+// ============================================================
+function buildPopup(lot) {
+  const hasPhoto = lot['写真URL'] && lot['写真URL'].trim();
+  const hasPlan  = lot['配置図URL'] && lot['配置図URL'].trim();
+
+  let html = `<div class="popup-inner">
+    <div class="popup-header">
+      <span class="popup-badge">${escHtml(lot['物件番号'] || '')}</span>
+      <span class="popup-title">${escHtml(lot['駐車場名'] || '')}</span>
+    </div>
+    <div class="popup-row"><strong>住所</strong>${escHtml(lot['住所'] || '-')}</div>
+    <div class="popup-row"><strong>総台数</strong>${escHtml(lot['総台数'] || '-')} 台</div>`;
+
+  if (lot['備考']) {
+    html += `<div class="popup-row"><strong>備考</strong>${escHtml(lot['備考'])}</div>`;
+  }
+
+  if (hasPhoto) {
+    html += `<img class="popup-img" src="${escHtml(lot['写真URL'])}" alt="駐車場写真" onerror="this.style.display='none'">`;
+  }
+
+  if (hasPhoto || hasPlan) {
+    html += `<div class="popup-links">`;
+    if (hasPhoto) html += `<a class="popup-link photo" href="${escHtml(lot['写真URL'])}" target="_blank">📷 写真を開く</a>`;
+    if (hasPlan)  html += `<a class="popup-link plan"  href="${escHtml(lot['配置図URL'])}" target="_blank">📐 配置図を開く</a>`;
+    html += `</div>`;
+  }
+
+  html += `</div>`;
+  return html;
+}
+
+// ============================================================
+// サイドバーリスト
+// ============================================================
+function updateList() {
+  const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  const filtered = allLots.filter(lot => {
+    if (!q) return true;
+    return (lot['物件番号'] || '').toLowerCase().includes(q) ||
+           (lot['駐車場名'] || '').toLowerCase().includes(q);
+  });
+
+  if (filtered.length === 0) {
+    document.getElementById('lotList').innerHTML = '<div class="empty-state">該当する駐車場が見つかりません</div>';
+    return;
+  }
+
+  document.getElementById('lotList').innerHTML = filtered.map(lot => `
+    <div class="lot-item" id="item-${lot._index}" onclick="jumpToLot(${lot._index})">
+      <span class="lot-badge">${escHtml(lot['物件番号'] || '')}</span>
+      <div class="lot-info">
+        <div class="lot-name">${escHtml(lot['駐車場名'] || '')}</div>
+        <div class="lot-sub">${escHtml(lot['総台数'] || '-')} 台 ／ ${escHtml((lot['住所'] || '').replace('愛知県', ''))}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterList() { updateList(); }
+
+function jumpToLot(index) {
+  const lot = allLots[index];
+  if (!lot || !lot._marker) return;
+  map.setView([lot._lat, lot._lng], 16);
+  lot._marker.openPopup();
+  highlightListItem(index);
+}
+
+function highlightListItem(index) {
+  document.querySelectorAll('.lot-item').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById(`item-${index}`);
+  if (el) { el.classList.add('active'); el.scrollIntoView({ block: 'nearest' }); }
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// 起動時：保存済みURLがあれば自動ロード
+// ============================================================
+window.addEventListener('load', () => {
+  document.getElementById('loadingOverlay').classList.add('hidden');
+  fetchAndRender();
+});
+</script>
+</body>
+</html>
